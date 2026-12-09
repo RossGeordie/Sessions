@@ -2,18 +2,30 @@
 
 - **File:** `parkrun_Participation - 2026.json`
 - **Modified:** 2026-03-05T22:15:18.5504998+00:00
-- **Output format:** Csv
-- **Shared queries:** 5
+- **Storage output format (ppdf:outputFileFormat):** Csv
+- **Shared queries:** 9
+- **Parameters:** 1
 
-## 1. Data Sources
+> **Note — the "Csv" storage label:** Gen1 dataflow tables are typed tables, not CSV files. The `.csv` names in the storage locations below are the dataflow engine's refresh-payload artifacts — transient files written to the dataflow's storage account on each refresh; they cannot be extracted and consumed as CSV. The table schemas in section 4 are the real structure.
+
+## 1. Parameters
+
+| Parameter | Type | Required | Value / source | Used by |
+|-----------|------|----------|----------------|---------|
+| `Parameter` | binary | no | `#"Sample file"` | `Transform Sample file`, `Transform file` |
+
+> PQ parameter queries — flagged `IsParameterQuery = true` in the mashup document. A `binary` parameter bound to a sample-file query holds the sample file the flow transforms; typed value parameters hold their literal value.
+
+## 2. Data Sources
 
 | # | Type | Connection / Entity | Used by queries |
 |---|------|---------------------|-----------------|
 | 1 | **SharePoint.Files** | `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` | `SharePointFiles_All` |
 | 2 | **SharePoint.Tables** | `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` | `TrackedEvents_Base` |
 | 3 | **parameter** | `binary/parameter sample` | `Parameter` |
+| 4 | **embedded-binary** | `document of [Content] from upstream query` | `Transform Sample file`, `Transform file` |
 
-## 2. Transformation Steps (per query)
+## 3. Transformation Steps (per query)
 
 ### `SharePointFiles_All`
 
@@ -110,14 +122,21 @@ _source: (references another query) · → loads to output_
 | 11 | Removed columns | `Table.RemoveColumns` |
 | 12 | Expanded table column | `Table.ExpandTableColumn` |
 | 13 | Changed column type | `Table.TransformColumnTypes` |
-| 14 | Source | — |
-| 15 | Filtered Rows | `Table.SelectRows` |
-| 16 | Removed Other Columns | `Table.SelectColumns` |
-| 17 | GetEventNumber | `Table.TransformColumns` |
-| 18 | Renamed Columns | `Table.RenameColumns` |
-| 19 | Added Custom1 | `Table.AddColumn` |
-| 20 | Filtered hidden files | `Table.SelectRows` |
-| 21 | Navigation | — |
+
+### `Sample file`
+
+_source: (references another query) · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | — |
+| 2 | Filtered Rows | `Table.SelectRows` |
+| 3 | Removed Other Columns | `Table.SelectColumns` |
+| 4 | GetEventNumber | `Table.TransformColumns` |
+| 5 | Renamed Columns | `Table.RenameColumns` |
+| 6 | Added Custom1 | `Table.AddColumn` |
+| 7 | Filtered hidden files | `Table.SelectRows` |
+| 8 | Navigation | — |
 
 ### `Parameter`
 
@@ -126,82 +145,103 @@ _source: `parameter` — `binary/parameter sample` · no load flag_
 | # | Step name | Function |
 |---|-----------|----------|
 | 1 | Parameter | — |
-| 2 | Source | `Excel.Workbook` |
-| 3 | Navigation | — |
-| 4 | Renamed Expanded Columns | `Table.RenameColumns` |
-| 5 | Inserted Text After Delimiter | `Table.AddColumn` |
-| 6 | Split Column by Delimiter | `Table.SplitColumn` |
-| 7 | Inserted Text Before Delimiter | `Table.AddColumn` |
-| 8 | Removed Columns | `Table.RemoveColumns` |
-| 9 | Parkruns to Whole Number | `Table.TransformColumnTypes` |
-| 10 | Replace parkrun counts for invalid parkrunID's | `Table.ReplaceErrorValues` |
-| 11 | Split Column by Delimiter1 | `Table.SplitColumn` |
-| 12 | Added Custom club1 | `Table.AddColumn` |
-| 13 | Replaced Errors | `Table.ReplaceErrorValues` |
-| 14 | Renamed Columns2 | `Table.RenameColumns` |
-| 15 | Added Custom club2 | `Table.AddColumn` |
-| 16 | Replaced Errors1 | `Table.ReplaceErrorValues` |
-| 17 | Removed Columns1 | `Table.RemoveColumns` |
-| 18 | Duplicated Column | `Table.DuplicateColumn` |
-| 19 | Split Column by Delimiter2 | `Table.SplitColumn` |
-| 20 | Changed column type | `Table.TransformColumnTypes` |
-| 21 | Inserted Hour | `Table.AddColumn` |
-| 22 | Inserted Minute | `Table.AddColumn` |
-| 23 | Inserted Second | `Table.AddColumn` |
-| 24 | Added Custom2 | `Table.AddColumn` |
-| 25 | Changed Type1 | `Table.TransformColumnTypes` |
-| 26 | Removed Columns2 | `Table.RemoveColumns` |
-| 27 | Inserted Minute1 | `Table.AddColumn` |
-| 28 | Inserted Hour1 | `Table.AddColumn` |
-| 29 | Added Custom3 | `Table.AddColumn` |
-| 30 | Removed Columns3 | `Table.RemoveColumns` |
-| 31 | Extracted Text Before Delimiter | `Table.TransformColumns` |
-| 32 | Changed column type 1 | `Table.TransformColumnTypes` |
-| 33 | Replace Age Grade % with null | `Table.ReplaceErrorValues` |
-| 34 | Divided Column | `Table.TransformColumns` |
-| 35 | Renamed Columns3 | `Table.RenameColumns` |
-| 36 | Replaced value | `Table.ReplaceValue` |
-| 37 | Removed columns 1 | `Table.RemoveColumns` |
-| 38 | Source | `Excel.Workbook` |
-| 39 | Navigation | — |
-| 40 | Renamed Expanded Columns | `Table.RenameColumns` |
-| 41 | Inserted Text After Delimiter | `Table.AddColumn` |
-| 42 | Split Column by Delimiter | `Table.SplitColumn` |
-| 43 | Inserted Text Before Delimiter | `Table.AddColumn` |
-| 44 | Removed Columns | `Table.RemoveColumns` |
-| 45 | Parkruns to Whole Number | `Table.TransformColumnTypes` |
-| 46 | Replace parkrun counts for invalid parkrunID's | `Table.ReplaceErrorValues` |
-| 47 | Split Column by Delimiter1 | `Table.SplitColumn` |
-| 48 | Added Custom club1 | `Table.AddColumn` |
-| 49 | Replaced Errors | `Table.ReplaceErrorValues` |
-| 50 | Renamed Columns2 | `Table.RenameColumns` |
-| 51 | Added Custom club2 | `Table.AddColumn` |
-| 52 | Replaced Errors1 | `Table.ReplaceErrorValues` |
-| 53 | Removed Columns1 | `Table.RemoveColumns` |
-| 54 | Duplicated Column | `Table.DuplicateColumn` |
-| 55 | Split Column by Delimiter2 | `Table.SplitColumn` |
-| 56 | Changed column type | `Table.TransformColumnTypes` |
-| 57 | Inserted Hour | `Table.AddColumn` |
-| 58 | Inserted Minute | `Table.AddColumn` |
-| 59 | Inserted Second | `Table.AddColumn` |
-| 60 | Added Custom2 | `Table.AddColumn` |
-| 61 | Changed Type1 | `Table.TransformColumnTypes` |
-| 62 | Removed Columns2 | `Table.RemoveColumns` |
-| 63 | Inserted Minute1 | `Table.AddColumn` |
-| 64 | Inserted Hour1 | `Table.AddColumn` |
-| 65 | Added Custom3 | `Table.AddColumn` |
-| 66 | Removed Columns3 | `Table.RemoveColumns` |
-| 67 | Extracted Text Before Delimiter | `Table.TransformColumns` |
-| 68 | Changed column type 1 | `Table.TransformColumnTypes` |
-| 69 | Replace Age Grade % with null | `Table.ReplaceErrorValues` |
-| 70 | Divided Column | `Table.TransformColumns` |
-| 71 | Renamed Columns3 | `Table.RenameColumns` |
-| 72 | Replaced value | `Table.ReplaceValue` |
-| 73 | Removed columns 1 | `Table.RemoveColumns` |
-| 74 | Source | — |
-| 75 | Kept errors | `Table.SelectRowsWithErrors` |
 
-## 3. Output Tables
+### `Transform Sample file`
+
+_source: `embedded-binary` — `document of [Content] from upstream query` · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | `Excel.Workbook` |
+| 2 | Navigation | — |
+| 3 | Renamed Expanded Columns | `Table.RenameColumns` |
+| 4 | Inserted Text After Delimiter | `Table.AddColumn` |
+| 5 | Split Column by Delimiter | `Table.SplitColumn` |
+| 6 | Inserted Text Before Delimiter | `Table.AddColumn` |
+| 7 | Removed Columns | `Table.RemoveColumns` |
+| 8 | Parkruns to Whole Number | `Table.TransformColumnTypes` |
+| 9 | Replace parkrun counts for invalid parkrunID's | `Table.ReplaceErrorValues` |
+| 10 | Split Column by Delimiter1 | `Table.SplitColumn` |
+| 11 | Added Custom club1 | `Table.AddColumn` |
+| 12 | Replaced Errors | `Table.ReplaceErrorValues` |
+| 13 | Renamed Columns2 | `Table.RenameColumns` |
+| 14 | Added Custom club2 | `Table.AddColumn` |
+| 15 | Replaced Errors1 | `Table.ReplaceErrorValues` |
+| 16 | Removed Columns1 | `Table.RemoveColumns` |
+| 17 | Duplicated Column | `Table.DuplicateColumn` |
+| 18 | Split Column by Delimiter2 | `Table.SplitColumn` |
+| 19 | Changed column type | `Table.TransformColumnTypes` |
+| 20 | Inserted Hour | `Table.AddColumn` |
+| 21 | Inserted Minute | `Table.AddColumn` |
+| 22 | Inserted Second | `Table.AddColumn` |
+| 23 | Added Custom2 | `Table.AddColumn` |
+| 24 | Changed Type1 | `Table.TransformColumnTypes` |
+| 25 | Removed Columns2 | `Table.RemoveColumns` |
+| 26 | Inserted Minute1 | `Table.AddColumn` |
+| 27 | Inserted Hour1 | `Table.AddColumn` |
+| 28 | Added Custom3 | `Table.AddColumn` |
+| 29 | Removed Columns3 | `Table.RemoveColumns` |
+| 30 | Extracted Text Before Delimiter | `Table.TransformColumns` |
+| 31 | Changed column type 1 | `Table.TransformColumnTypes` |
+| 32 | Replace Age Grade % with null | `Table.ReplaceErrorValues` |
+| 33 | Divided Column | `Table.TransformColumns` |
+| 34 | Renamed Columns3 | `Table.RenameColumns` |
+| 35 | Replaced value | `Table.ReplaceValue` |
+| 36 | Removed columns 1 | `Table.RemoveColumns` |
+
+### `Transform file`
+
+_source: `embedded-binary` — `document of [Content] from upstream query` · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | `Excel.Workbook` |
+| 2 | Navigation | — |
+| 3 | Renamed Expanded Columns | `Table.RenameColumns` |
+| 4 | Inserted Text After Delimiter | `Table.AddColumn` |
+| 5 | Split Column by Delimiter | `Table.SplitColumn` |
+| 6 | Inserted Text Before Delimiter | `Table.AddColumn` |
+| 7 | Removed Columns | `Table.RemoveColumns` |
+| 8 | Parkruns to Whole Number | `Table.TransformColumnTypes` |
+| 9 | Replace parkrun counts for invalid parkrunID's | `Table.ReplaceErrorValues` |
+| 10 | Split Column by Delimiter1 | `Table.SplitColumn` |
+| 11 | Added Custom club1 | `Table.AddColumn` |
+| 12 | Replaced Errors | `Table.ReplaceErrorValues` |
+| 13 | Renamed Columns2 | `Table.RenameColumns` |
+| 14 | Added Custom club2 | `Table.AddColumn` |
+| 15 | Replaced Errors1 | `Table.ReplaceErrorValues` |
+| 16 | Removed Columns1 | `Table.RemoveColumns` |
+| 17 | Duplicated Column | `Table.DuplicateColumn` |
+| 18 | Split Column by Delimiter2 | `Table.SplitColumn` |
+| 19 | Changed column type | `Table.TransformColumnTypes` |
+| 20 | Inserted Hour | `Table.AddColumn` |
+| 21 | Inserted Minute | `Table.AddColumn` |
+| 22 | Inserted Second | `Table.AddColumn` |
+| 23 | Added Custom2 | `Table.AddColumn` |
+| 24 | Changed Type1 | `Table.TransformColumnTypes` |
+| 25 | Removed Columns2 | `Table.RemoveColumns` |
+| 26 | Inserted Minute1 | `Table.AddColumn` |
+| 27 | Inserted Hour1 | `Table.AddColumn` |
+| 28 | Added Custom3 | `Table.AddColumn` |
+| 29 | Removed Columns3 | `Table.RemoveColumns` |
+| 30 | Extracted Text Before Delimiter | `Table.TransformColumns` |
+| 31 | Changed column type 1 | `Table.TransformColumnTypes` |
+| 32 | Replace Age Grade % with null | `Table.ReplaceErrorValues` |
+| 33 | Divided Column | `Table.TransformColumns` |
+| 34 | Renamed Columns3 | `Table.RenameColumns` |
+| 35 | Replaced value | `Table.ReplaceValue` |
+| 36 | Removed columns 1 | `Table.RemoveColumns` |
+
+### `SharePointFiles_Participation error check`
+
+_source: (references another query) · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | — |
+| 2 | Kept errors | `Table.SelectRowsWithErrors` |
+
+## 4. Output Tables
 
 ### `SharePointFiles_Participation`
 
@@ -228,11 +268,11 @@ _source: `parameter` — `binary/parameter sample` · no load flag_
 | Time | time |
 | FinishMinute | int64 |
 
-## 4. Lineage — output ← sources
+## 5. Lineage — output ← sources
 
 SharePoint.Tables: `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` ← `SharePointFiles_Participation`  
 
-## 5. Connection Overrides
+## 6. Connection Overrides
 
 - {"path": "https://«redacted-tenant».sharepoint.com/sites/«redacted-site»", "kind": "SharePoint", "provider": "CdsA", "authenticationKind": null, "environmentName": null, "apiName": null, "connectionName": "{\"kind\":\"SharePoint\",\"path\":\"https://«redacted-tenant».sharepoint.com/sites/«redacted-site»\"}", "audience": null}
 

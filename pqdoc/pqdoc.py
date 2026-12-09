@@ -5,13 +5,15 @@ pqdoc — Power BI Dataflow (Gen1 / Power Query) export JSON documentation tool.
 Reads one or more dataflow export JSON files (exported from Power BI /
 Fabric dataflows) and produces a per-dataflow Markdown document covering:
 
-  1. ALL data sources        — connector + connection string / upstream
+  1. Parameters              — every PQ parameter query (IsParameterQuery),
+                               with type, value and which queries use it
+  2. ALL data sources        — connector + connection string / upstream
                                dataflow entity, and which queries use them
-  2. Transformation steps    — every step, named, in order, with the PQ
+  3. Transformation steps    — every step, named, in order, with the PQ
                                function each one calls
-  3. Output tables           — entities with columns (name + type),
+  4. Output tables           — entities with columns (name + type),
                                refresh location and load status
-  4. Lineage                 — each output table traced back to its
+  5. Lineage                 — each output table traced back to its
                                ultimate source(s)
 
 Usage:
@@ -74,10 +76,13 @@ def find_connectors(expr):
 
 
 def referenced_queries(expr, known_names):
-    """Identify other local shared queries referenced inside an expression."""
+    """Identify other local shared queries referenced inside an expression.
+    Matches bare references (Name) and quoted/escaped ones (#"Name")."""
     refs = set()
     for name in known_names:
-        if re.search(r'(?<![\w."])' + re.escape(name) + r'(?![\w])', expr):
+        esc = re.escape(name)
+        if (re.search(r'(?<![\w."])' + esc + r'(?![\w])', expr)
+                or re.search(r'#"' + esc + r'"', expr)):
             refs.add(name)
     return refs
 
@@ -104,6 +109,18 @@ def first_function(expr):
         return m.group(1)
     return ""
 
+
+_META_RX = re.compile(r'meta\s*\[(.*?)\]', re.S)
+
+
+def parse_meta_pairs(expr):
+    """Parse 'meta [K = v, K = v, ...]' attribute pairs from an M expression."""
+    out = {}
+    for content in _META_RX.findall(expr):
+        for k, v in re.findall(r'([A-Za-z_]\w*)\s*=\s*([^,\[\]]+)', content):
+            out.setdefault(k.strip(), v.strip())
+    return out
+
 # ---------------------------------------------------------------------------
 # Query model
 # ---------------------------------------------------------------------------
@@ -113,6 +130,8 @@ class Query:
         self.steps = []          # [(step_name, expression)]
         self.expr = ""           # full let..in body
         self.is_parameter = False
+        self.param_meta = {}     # meta [...] pairs, if this is a parameter query
+        self.param_value = ""    # expression before the meta block
 
     @property
     def source_step(self):
@@ -127,7 +146,13 @@ _STEP_NAME_RX = re.compile(r'^\s*(?:#?"([^"]+)"|#?([A-Za-z_][\w ]*))\s*=\s*(.*)$
 
 def parse_document(doc):
     queries = OrderedDict()
-    headers = list(re.finditer(r'(?m)^\s*shared\s+("([^"\n]+)"|([A-Za-z_][\w]*))\s*=\s*let\b', doc))
+    # shared declarations come in three shapes:
+    #   shared Name = let ...            (plain query)
+    #   shared #"Name" = let ...          (quoted/escaped name)
+    #   shared #"Name" = (x as t) => let ...   (parameterised function)
+    headers = list(re.finditer(
+        r'(?m)^\s*shared\s+(#?"([^"\n]+)"|([A-Za-z_][\w]*))\s*=\s*(?:\([^)]*\)\s*=>\s*)?let\b',
+        doc))
     for i, h in enumerate(headers):
         name = (h.group(2) or h.group(3)).strip()
         start = h.end()
@@ -155,6 +180,12 @@ def parse_document(doc):
                 nm, ex = q.steps[-1]
                 q.steps[-1] = (nm, ex.rstrip(",") + " " + stripped.rstrip(","))
         q.expr = body.strip()
+        if q.is_parameter:
+            for _sn, _se in q.steps:
+                if "IsParameterQuery" in _se:
+                    q.param_meta = parse_meta_pairs(_se)
+                    q.param_value = re.split(r'\s*meta\s*\[', _se, maxsplit=1)[0].strip()
+                    break
         queries[name] = q
     return queries
 
@@ -293,6 +324,23 @@ def build_report(path):
             "refresh_location": e.get("pbi:refreshPolicy", {}).get("location", ""),
         })
 
+    # --- parameters (PQ parameter queries: meta [IsParameterQuery = true]) ---
+    params = []
+    for qname, q in queries.items():
+        if not q.is_parameter:
+            continue
+        meta = q.param_meta
+        ptype = re.sub(r'^\s*type\s+', '', meta.get("Type", "")).strip() or "n/a"
+        required = {"true": "yes", "false": "no"}.get(
+            meta.get("IsParameterQueryRequired", "").lower(), "—")
+        val = q.param_value or "—"
+        if len(val) > 160:
+            val = val[:157] + "…"
+        used_by = sorted(n for n, q2 in queries.items()
+                         if n != qname and referenced_queries(q2.expr, {qname}))
+        params.append({"name": qname, "type": ptype, "required": required,
+                       "value": val, "used_by": used_by})
+
     # --- lineage: output -> leaves ---
     out_lineage = {}
     for o in outputs:
@@ -314,6 +362,7 @@ def build_report(path):
         "sources": sources,
         "steps_report": steps_report,
         "outputs": outputs,
+        "params": params,
         "out_lineage": out_lineage,
         "conn_overrides": conn_overrides,
         "query_count": len(queries),
@@ -331,14 +380,40 @@ def render_markdown(r):
     L.append(f"- **File:** `{r['file']}`")
     if r["modified"]:
         L.append(f"- **Modified:** {r['modified']}")
-    L.append(f"- **Output format:** {r['outfmt']}")
+    L.append(f"- **Storage output format (ppdf:outputFileFormat):** {r['outfmt']}")
     L.append(f"- **Shared queries:** {r['query_count']}")
+    L.append(f"- **Parameters:** {len(r['params'])}")
     if r["upstream"]:
         L.append("- **Consumes upstream dataflows** (PowerPlatformDataflows connection)")
     L.append("")
+    if str(r["outfmt"]).lower() == "csv":
+        L.append('> **Note — the "Csv" storage label:** Gen1 dataflow tables are typed tables, '
+                 'not CSV files. The `.csv` names in the storage locations below are the dataflow '
+                 "engine's refresh-payload artifacts — transient files written to the dataflow's "
+                 'storage account on each refresh; they cannot be extracted and consumed as CSV. '
+                 'The table schemas in section 4 are the real structure.')
+        L.append("")
+
+    # parameters
+    L.append("## 1. Parameters")
+    L.append("")
+    if not r["params"]:
+        L.append("_No parameters — this dataflow declares no parameter queries._")
+        L.append("")
+    else:
+        L.append("| Parameter | Type | Required | Value / source | Used by |")
+        L.append("|-----------|------|----------|----------------|---------|")
+        for p in r["params"]:
+            ub = ", ".join(f"`{q}`" for q in p["used_by"]) or "—"
+            L.append(f"| `{p['name']}` | {p['type']} | {p['required']} | `{p['value']}` | {ub} |")
+        L.append("")
+        L.append("> PQ parameter queries — flagged `IsParameterQuery = true` in the mashup document. "
+                 "A `binary` parameter bound to a sample-file query holds the sample file the flow "
+                 "transforms; typed value parameters hold their literal value.")
+        L.append("")
 
     # sources
-    L.append("## 1. Data Sources")
+    L.append("## 2. Data Sources")
     L.append("")
     if not r["sources"]:
         L.append("_No direct external connectors found._")
@@ -359,7 +434,7 @@ def render_markdown(r):
             L.append("")
 
     # steps
-    L.append("## 2. Transformation Steps (per query)")
+    L.append("## 3. Transformation Steps (per query)")
     L.append("")
     for qname, info in r["steps_report"].items():
         src = info["source"]
@@ -385,7 +460,7 @@ def render_markdown(r):
         L.append("")
 
     # outputs
-    L.append("## 3. Output Tables")
+    L.append("## 4. Output Tables")
     L.append("")
     if not r["outputs"]:
         L.append("_No output entities declared._")
@@ -407,7 +482,7 @@ def render_markdown(r):
         L.append("")
 
     # lineage
-    L.append("## 4. Lineage — output ← sources")
+    L.append("## 5. Lineage — output ← sources")
     L.append("")
     for o in r["outputs"]:
         lin = r["out_lineage"].get(o["name"], {})
@@ -428,7 +503,7 @@ def render_markdown(r):
 
     # conn overrides
     if r["conn_overrides"]:
-        L.append("## 5. Connection Overrides")
+        L.append("## 6. Connection Overrides")
         L.append("")
         for c in r["conn_overrides"]:
             L.append(f"- {json.dumps(c)}")
@@ -442,7 +517,9 @@ def render_markdown(r):
 
 def render_summary(r):
     lines = [f"== {r['name']} ({r['file']}) =="]
-    lines.append(f"  sources {len(r['sources'])} · queries {r['query_count']} · outputs {len(r['outputs'])}")
+    lines.append(f"  sources {len(r['sources'])} · params {len(r['params'])} · queries {r['query_count']} · outputs {len(r['outputs'])}")
+    for p in r["params"]:
+        lines.append(f"    PAR  {p['name']} ({p['type']}, required={p['required']})  used by: {', '.join(p['used_by']) or '—'}")
     for key, s in r["sources"].items():
         lines.append(f"    SRC  {s['kind']:<18} {s['detail']}   ← {', '.join(s['queries'])}")
     for o in r["outputs"]:

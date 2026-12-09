@@ -2,18 +2,25 @@
 
 - **File:** `SharePoint_People - 2026.json`
 - **Modified:** 2026-03-06T10:31:03.0470227+00:00
-- **Output format:** Csv
+- **Storage output format (ppdf:outputFileFormat):** Csv
 - **Shared queries:** 7
+- **Parameters:** 0
 - **Consumes upstream dataflows** (PowerPlatformDataflows connection)
 
-## 1. Data Sources
+> **Note — the "Csv" storage label:** Gen1 dataflow tables are typed tables, not CSV files. The `.csv` names in the storage locations below are the dataflow engine's refresh-payload artifacts — transient files written to the dataflow's storage account on each refresh; they cannot be extracted and consumed as CSV. The table schemas in section 4 are the real structure.
+
+## 1. Parameters
+
+_No parameters — this dataflow declares no parameter queries._
+
+## 2. Data Sources
 
 | # | Type | Connection / Entity | Used by queries |
 |---|------|---------------------|-----------------|
 | 1 | **upstream-dataflow** | `SharePointFiles_Participation  (dataflow 772cfc8a…)` | `SharePointFiles_Participation_2026` |
 | 2 | **upstream-dataflow** | `SharePointFiles_Volunteers  (dataflow 10675b1b…)` | `SharePointFiles_Volunteers_2026` |
 
-## 2. Transformation Steps (per query)
+## 3. Transformation Steps (per query)
 
 ### `People`
 
@@ -98,7 +105,7 @@ _source: (references another query) · → loads to output_
 | 1 | Source | — |
 | 2 | Grouped rows | `Table.Group` |
 
-## 3. Output Tables
+## 4. Output Tables
 
 ### `People`
 
@@ -148,13 +155,13 @@ _source: (references another query) · → loads to output_
 | Name | string |
 | Volunteering Completed | int64 |
 
-## 4. Lineage — output ← sources
+## 5. Lineage — output ← sources
 
 ⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← ⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← `People`  
 ⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← `SharePointFiles_People_Events`  
 ⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← `SharePointFiles_People_Volunteers`  
 
-## 5. Connection Overrides
+## 6. Connection Overrides
 
 - {"path": "PowerPlatformDataflows", "kind": "PowerPlatformDataflows", "provider": "CdsA", "authenticationKind": null, "environmentName": null, "apiName": null, "connectionName": "{\"kind\":\"PowerPlatformDataflows\",\"path\":\"PowerPlatformDataflows\"}", "audience": null}
 

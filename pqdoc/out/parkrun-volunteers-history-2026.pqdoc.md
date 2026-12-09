@@ -2,18 +2,30 @@
 
 - **File:** `parkrun_Volunteers+History - 2026.json`
 - **Modified:** 2026-03-14T16:54:19.209981+00:00
-- **Output format:** Csv
-- **Shared queries:** 5
+- **Storage output format (ppdf:outputFileFormat):** Csv
+- **Shared queries:** 8
+- **Parameters:** 1
 
-## 1. Data Sources
+> **Note — the "Csv" storage label:** Gen1 dataflow tables are typed tables, not CSV files. The `.csv` names in the storage locations below are the dataflow engine's refresh-payload artifacts — transient files written to the dataflow's storage account on each refresh; they cannot be extracted and consumed as CSV. The table schemas in section 4 are the real structure.
+
+## 1. Parameters
+
+| Parameter | Type | Required | Value / source | Used by |
+|-----------|------|----------|----------------|---------|
+| `Parameter` | binary | no | `#"Sample file"` | `Transform Sample file`, `Transform file` |
+
+> PQ parameter queries — flagged `IsParameterQuery = true` in the mashup document. A `binary` parameter bound to a sample-file query holds the sample file the flow transforms; typed value parameters hold their literal value.
+
+## 2. Data Sources
 
 | # | Type | Connection / Entity | Used by queries |
 |---|------|---------------------|-----------------|
 | 1 | **SharePoint.Files** | `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` | `SharePointFiles_All` |
 | 2 | **SharePoint.Tables** | `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` | `TrackedEvents_Base` |
 | 3 | **parameter** | `binary/parameter sample` | `Parameter` |
+| 4 | **embedded-binary** | `document of [Content] from upstream query` | `Transform Sample file`, `Transform file` |
 
-## 2. Transformation Steps (per query)
+## 3. Transformation Steps (per query)
 
 ### `SharePointFiles_All`
 
@@ -61,16 +73,23 @@ _source: (references another query) · → loads to output_
 | 13 | Removed errors | `Table.RemoveRowsWithErrors` |
 | 14 | Expanded Transform file | `Table.ExpandTableColumn` |
 | 15 | Changed column type 1 | `Table.TransformColumnTypes` |
-| 16 | Source | — |
-| 17 | Filtered Rows | `Table.SelectRows` |
-| 18 | Sorted rows | `Table.Sort` |
-| 19 | Removed Other Columns | `Table.SelectColumns` |
-| 20 | GetEventNumber | `Table.TransformColumns` |
-| 21 | Renamed Columns | `Table.RenameColumns` |
-| 22 | Added Custom1 | `Table.AddColumn` |
-| 23 | Filtered hidden files | `Table.SelectRows` |
-| 24 | Filtered hidden files 1 | `Table.SelectRows` |
-| 25 | Navigation | — |
+
+### `Sample file`
+
+_source: (references another query) · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | — |
+| 2 | Filtered Rows | `Table.SelectRows` |
+| 3 | Sorted rows | `Table.Sort` |
+| 4 | Removed Other Columns | `Table.SelectColumns` |
+| 5 | GetEventNumber | `Table.TransformColumns` |
+| 6 | Renamed Columns | `Table.RenameColumns` |
+| 7 | Added Custom1 | `Table.AddColumn` |
+| 8 | Filtered hidden files | `Table.SelectRows` |
+| 9 | Filtered hidden files 1 | `Table.SelectRows` |
+| 10 | Navigation | — |
 
 ### `Parameter`
 
@@ -79,30 +98,44 @@ _source: `parameter` — `binary/parameter sample` · no load flag_
 | # | Step name | Function |
 |---|-----------|----------|
 | 1 | Parameter | — |
-| 2 | Source | `Excel.Workbook` |
-| 3 | Navigation | — |
-| 4 | Changed column type | `Table.TransformColumnTypes` |
-| 5 | Split column by delimiter 1 | `Table.SplitColumn` |
-| 6 | Split column by delimiter 2 | `Table.SplitColumn` |
-| 7 | Split column by delimiter | `Table.ExpandListColumn` |
-| 8 | Split column by delimiter 3 | `Table.SplitColumn` |
-| 9 | Removed columns | `Table.RemoveColumns` |
-| 10 | Removed columns 1 | `Table.RemoveColumns` |
-| 11 | Renamed columns | `Table.RenameColumns` |
-| 12 | Changed column type 1 | `Table.TransformColumnTypes` |
-| 13 | Replaced errors | `Table.ReplaceErrorValues` |
-| 14 | Source | `Excel.Workbook` |
-| 15 | Navigation | — |
-| 16 | Changed column type | `Table.TransformColumnTypes` |
-| 17 | Split column by delimiter 1 | `Table.SplitColumn` |
-| 18 | Split column by delimiter 2 | `Table.SplitColumn` |
-| 19 | Split column by delimiter | `Table.ExpandListColumn` |
-| 20 | Split column by delimiter 3 | `Table.SplitColumn` |
-| 21 | Removed columns | `Table.RemoveColumns` |
-| 22 | Removed columns 1 | `Table.RemoveColumns` |
-| 23 | Renamed columns | `Table.RenameColumns` |
-| 24 | Changed column type 1 | `Table.TransformColumnTypes` |
-| 25 | Replaced errors | `Table.ReplaceErrorValues` |
+
+### `Transform Sample file`
+
+_source: `embedded-binary` — `document of [Content] from upstream query` · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | `Excel.Workbook` |
+| 2 | Navigation | — |
+| 3 | Changed column type | `Table.TransformColumnTypes` |
+| 4 | Split column by delimiter 1 | `Table.SplitColumn` |
+| 5 | Split column by delimiter 2 | `Table.SplitColumn` |
+| 6 | Split column by delimiter | `Table.ExpandListColumn` |
+| 7 | Split column by delimiter 3 | `Table.SplitColumn` |
+| 8 | Removed columns | `Table.RemoveColumns` |
+| 9 | Removed columns 1 | `Table.RemoveColumns` |
+| 10 | Renamed columns | `Table.RenameColumns` |
+| 11 | Changed column type 1 | `Table.TransformColumnTypes` |
+| 12 | Replaced errors | `Table.ReplaceErrorValues` |
+
+### `Transform file`
+
+_source: `embedded-binary` — `document of [Content] from upstream query` · no load flag_
+
+| # | Step name | Function |
+|---|-----------|----------|
+| 1 | Source | `Excel.Workbook` |
+| 2 | Navigation | — |
+| 3 | Changed column type | `Table.TransformColumnTypes` |
+| 4 | Split column by delimiter 1 | `Table.SplitColumn` |
+| 5 | Split column by delimiter 2 | `Table.SplitColumn` |
+| 6 | Split column by delimiter | `Table.ExpandListColumn` |
+| 7 | Split column by delimiter 3 | `Table.SplitColumn` |
+| 8 | Removed columns | `Table.RemoveColumns` |
+| 9 | Removed columns 1 | `Table.RemoveColumns` |
+| 10 | Renamed columns | `Table.RenameColumns` |
+| 11 | Changed column type 1 | `Table.TransformColumnTypes` |
+| 12 | Replaced errors | `Table.ReplaceErrorValues` |
 
 ### `SharePointFiles_EventHistory`
 
@@ -143,7 +176,7 @@ _source: (references another query) · → loads to output_
 | 31 | Changed Type3 | `Table.TransformColumnTypes` |
 | 32 | Added custom 2 | `Table.TransformColumnTypes` |
 
-## 3. Output Tables
+## 4. Output Tables
 
 ### `SharePointFiles_Volunteers`
 
@@ -182,12 +215,12 @@ _source: (references another query) · → loads to output_
 | Volunteers | int64 |
 | EKey | string |
 
-## 4. Lineage — output ← sources
+## 5. Lineage — output ← sources
 
 SharePoint.Tables: `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` ← `SharePointFiles_Volunteers`  
 SharePoint.Tables: `https://«redacted-tenant».sharepoint.com/sites/«redacted-site»/` ← `SharePointFiles_EventHistory`  
 
-## 5. Connection Overrides
+## 6. Connection Overrides
 
 - {"path": "https://«redacted-tenant».sharepoint.com/sites/«redacted-site»", "kind": "SharePoint", "provider": "CdsA", "authenticationKind": null, "environmentName": null, "apiName": null, "connectionName": "{\"kind\":\"SharePoint\",\"path\":\"https://«redacted-tenant».sharepoint.com/sites/«redacted-site»\"}", "audience": null}
 
