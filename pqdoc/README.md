@@ -14,3 +14,5 @@ dataflows) and produces a per-dataflow Markdown document covering:
 4. **Output tables** — entities with columns (name + type), refresh location
    and load status
 5. **Lineage** — each output table traced back to its ultimate source(s)
+
+> The three documents in `out/` are curated for publication: source file paths and SharePoint URLs are redacted in those files only. `pqdoc.py` itself is generic — it emits exactly what each export contains, with no redaction of its own.
