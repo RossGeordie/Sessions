@@ -144,6 +144,46 @@ _LAMBDA_RX = re.compile(r'\(\s*([A-Za-z_]\w*)\s*(?:,[^()]*)?\)\s*=>')
 _TABLE_SCAN_RX = re.compile(r'\bTable\.(SelectRows|RowCount|Max|Min|Sort|Group|RemoveRows)\s*\(')
 
 
+# ---------------------------------------------------------------------------
+# Opt-in redaction (--redact): mask secret-like values for shareable docs
+# ---------------------------------------------------------------------------
+_REDACT_KW_RX = re.compile(
+    r'(?i)(client[_\s-]?id|client[_\s-]?secret|secret|token|password|pwd|credential'
+    r'|accountkey|sharedaccesssignature|api[_\s-]?key)')
+_REDACT_CRED_RX = re.compile(
+    r'(?i)\b(client[_\s-]?id|client[_\s-]?secret|secret|password|pwd|token'
+    r'|api[_\s-]?key|accountkey|sharedaccesssignature|sig)(\s*=\s*)[^;"\',\s)]+')
+_REDACT_LONG_RX = re.compile(r'(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}')
+
+
+def _scrub_secrets(text):
+    if not isinstance(text, str):
+        return text
+    text = _REDACT_CRED_RX.sub(lambda m: m.group(1) + m.group(2) + '«redacted»', text)
+    return _REDACT_LONG_RX.sub('«redacted»', text)
+
+
+def apply_redaction(r):
+    """Mask secret-like values in-place: secret-named params wholesale, credential
+    assignments and long opaque tokens everywhere else."""
+    for p in r["params"]:
+        if _REDACT_KW_RX.search(p.get("name") or ""):
+            p["value"] = "«redacted»"
+        else:
+            p["value"] = _scrub_secrets(p["value"])
+    for key in list(r["sources"]):
+        r["sources"][key]["detail"] = _scrub_secrets(r["sources"][key]["detail"])
+
+    def scrub_obj(o):
+        if isinstance(o, dict):
+            return {k: scrub_obj(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [scrub_obj(v) for v in o]
+        return _scrub_secrets(o)
+
+    r["conn_overrides"] = scrub_obj(r["conn_overrides"])
+
+
 def _call_region(expr, start):
     """Text of the call expression starting at the '(' at expr[start], balanced."""
     depth, i, n = 0, start, len(expr)
@@ -419,7 +459,7 @@ def build_report(path):
             q = queries.get(oname)
             leaves = []
             exts = set()
-        out_lineage[oname] = {"leaves": leaves, "exts": sorted(exts)}
+        out_lineage[oname] = {"leaves": sorted(leaves), "exts": sorted(exts)}
 
     lint = {}
     for info in steps_report.values():
@@ -616,6 +656,9 @@ def main():
     ap = argparse.ArgumentParser(description="Document Power BI dataflow export JSON files")
     ap.add_argument("files", nargs="+")
     ap.add_argument("-o", "--outdir", default=None)
+    ap.add_argument("--redact", action="store_true",
+                    help="mask secret-like values (client ids/secrets/tokens, connection-string "
+                         "credentials) in the generated markdown")
     args = ap.parse_args()
 
     ok, reports = [], []
@@ -628,6 +671,10 @@ def main():
             ok.append(f)
         except Exception as e:
             print(f"!! failed: {f}: {e!r}", file=sys.stderr)
+
+    if args.redact:
+        for r in reports:
+            apply_redaction(r)
 
     if ok:
         out_dir = args.outdir or os.path.dirname(os.path.abspath(ok[0]))

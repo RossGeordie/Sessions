@@ -155,7 +155,7 @@ _source: (references another query) · → loads to output_
 
 ## 5. Lineage — output ← sources
 
-⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← ⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← `People`  
+⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← ⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← `People`  
 ⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← `SharePointFiles_People_Events`  
 ⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← `SharePointFiles_People_Volunteers`  
 

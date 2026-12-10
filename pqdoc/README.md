@@ -28,3 +28,16 @@ markdown (a `Lint` column per step, a legend under section 3, and a summary line
 - `PQ-ROWPARSE` — row-by-row parse/convert inside a row lambda. Fix: column-level `Table.TransformColumns`.
 
 Flags are text heuristics on step expressions — review them as hints, not gospel.
+
+## Redacting exports (`--redact`)
+
+Default output is raw — everything the export contains, verbatim. Pass `--redact` when the
+generated document itself will be shared and the export carries client ids or secrets:
+
+- parameter values whose NAME looks secret-like (client id/secret, token, password, key…) are replaced wholesale with `«redacted»`
+- credential assignments inside any string (`password=…`, `clientsecret=…`, `sig=…`, `AccountKey=…`) have their value masked
+- long opaque tokens (40+ char base64-ish runs) are masked
+
+It is a text heuristic — review generated documents before publishing. It does NOT redact
+tenant/site URLs or local file paths; those are environment-specific and left to the user
+(the three examples in `out/` are curated separately for publication).
