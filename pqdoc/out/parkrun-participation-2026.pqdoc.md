@@ -2,11 +2,8 @@
 
 - **File:** `parkrun_Participation - 2026.json`
 - **Modified:** 2026-03-05T22:15:18.5504998+00:00
-- **Storage output format (ppdf:outputFileFormat):** Csv
 - **Shared queries:** 9
 - **Parameters:** 1
-
-> **Note — the "Csv" storage label:** Gen1 dataflow tables are typed tables, not CSV files. The `.csv` names in the storage locations below are the dataflow engine's refresh-payload artifacts — transient files written to the dataflow's storage account on each refresh; they cannot be extracted and consumed as CSV. The table schemas in section 4 are the real structure.
 
 ## 1. Parameters
 

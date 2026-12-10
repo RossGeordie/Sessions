@@ -2,12 +2,9 @@
 
 - **File:** `SharePoint_People - 2026.json`
 - **Modified:** 2026-03-06T10:31:03.0470227+00:00
-- **Storage output format (ppdf:outputFileFormat):** Csv
 - **Shared queries:** 7
 - **Parameters:** 0
 - **Consumes upstream dataflows** (PowerPlatformDataflows connection)
-
-> **Note — the "Csv" storage label:** Gen1 dataflow tables are typed tables, not CSV files. The `.csv` names in the storage locations below are the dataflow engine's refresh-payload artifacts — transient files written to the dataflow's storage account on each refresh; they cannot be extracted and consumed as CSV. The table schemas in section 4 are the real structure.
 
 ## 1. Parameters
 
@@ -157,7 +154,7 @@ _source: (references another query) · → loads to output_
 
 ## 5. Lineage — output ← sources
 
-⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← ⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← `People`  
+⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← ⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← `People`  
 ⬆ upstream dataflow: `SharePointFiles_Participation (dataflow 772cfc8a…)` ← `SharePointFiles_People_Events`  
 ⬆ upstream dataflow: `SharePointFiles_Volunteers (dataflow 10675b1b…)` ← `SharePointFiles_People_Volunteers`  
 
