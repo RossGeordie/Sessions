@@ -4,6 +4,7 @@
 - **Modified:** 2026-03-06T10:31:03.0470227+00:00
 - **Shared queries:** 7
 - **Parameters:** 0
+- **Lint:** clean — no inefficient step patterns flagged
 - **Consumes upstream dataflows** (PowerPlatformDataflows connection)
 
 ## 1. Parameters
@@ -23,84 +24,84 @@ _No parameters — this dataflow declares no parameter queries._
 
 _source: (references another query) · → loads to output_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | `List.RemoveNulls` |
-| 2 | Converted to table | `Table.FromList` |
-| 3 | Renamed columns | `Table.RenameColumns` |
-| 4 | Changed column type | `Table.TransformColumnTypes` |
-| 5 | Filtered rows | `Table.SelectRows` |
-| 6 | Merged queries | `Table.NestedJoin` |
-| 7 | Expanded People_parkruns | `Table.ExpandTableColumn` |
-| 8 | Merged queries 1 | `Table.NestedJoin` |
-| 9 | Expanded People_Volunteers | `Table.ExpandTableColumn` |
-| 10 | Inserted conditional column | `Table.AddColumn` |
-| 11 | Changed column type 1 | `Table.TransformColumnTypes` |
-| 12 | Removed columns | `Table.RemoveColumns` |
-| 13 | Replaced value | `Table.ReplaceValue` |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | `List.RemoveNulls` |  |
+| 2 | Converted to table | `Table.FromList` |  |
+| 3 | Renamed columns | `Table.RenameColumns` |  |
+| 4 | Changed column type | `Table.TransformColumnTypes` |  |
+| 5 | Filtered rows | `Table.SelectRows` |  |
+| 6 | Merged queries | `Table.NestedJoin` |  |
+| 7 | Expanded People_parkruns | `Table.ExpandTableColumn` |  |
+| 8 | Merged queries 1 | `Table.NestedJoin` |  |
+| 9 | Expanded People_Volunteers | `Table.ExpandTableColumn` |  |
+| 10 | Inserted conditional column | `Table.AddColumn` |  |
+| 11 | Changed column type 1 | `Table.TransformColumnTypes` |  |
+| 12 | Removed columns | `Table.RemoveColumns` |  |
+| 13 | Replaced value | `Table.ReplaceValue` |  |
 
 ### `People_parkruns`
 
 _source: (references another query) · no load flag_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | — |
-| 2 | Filtered rows | `Table.SelectRows` |
-| 3 | Grouped rows | `Table.Group` |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | — |  |
+| 2 | Filtered rows | `Table.SelectRows` |  |
+| 3 | Grouped rows | `Table.Group` |  |
 
 ### `People_Volunteers`
 
 _source: (references another query) · no load flag_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | — |
-| 2 | Grouped rows | `Table.Group` |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | — |  |
+| 2 | Grouped rows | `Table.Group` |  |
 
 ### `SharePointFiles_Participation_2026`
 
 _source: `upstream-dataflow` — `SharePointFiles_Participation  (dataflow 772cfc8a…)` · no load flag_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | `PowerPlatform.Dataflows` |
-| 2 | Navigation 1 | — |
-| 3 | Navigation 2 | — |
-| 4 | Navigation 3 | — |
-| 5 | Navigation 4 | — |
-| 6 | Changed column type | `Table.TransformColumnTypes` |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | `PowerPlatform.Dataflows` |  |
+| 2 | Navigation 1 | — |  |
+| 3 | Navigation 2 | — |  |
+| 4 | Navigation 3 | — |  |
+| 5 | Navigation 4 | — |  |
+| 6 | Changed column type | `Table.TransformColumnTypes` |  |
 
 ### `SharePointFiles_Volunteers_2026`
 
 _source: `upstream-dataflow` — `SharePointFiles_Volunteers  (dataflow 10675b1b…)` · no load flag_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | `PowerPlatform.Dataflows` |
-| 2 | Navigation 1 | — |
-| 3 | Navigation 2 | — |
-| 4 | Navigation 3 | — |
-| 5 | Navigation 4 | — |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | `PowerPlatform.Dataflows` |  |
+| 2 | Navigation 1 | — |  |
+| 3 | Navigation 2 | — |  |
+| 4 | Navigation 3 | — |  |
+| 5 | Navigation 4 | — |  |
 
 ### `SharePointFiles_People_Events`
 
 _source: (references another query) · → loads to output_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | — |
-| 2 | Remove Blank PakrunID | `Table.SelectRows` |
-| 3 | Grouped rows | `Table.Group` |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | — |  |
+| 2 | Remove Blank PakrunID | `Table.SelectRows` |  |
+| 3 | Grouped rows | `Table.Group` |  |
 
 ### `SharePointFiles_People_Volunteers`
 
 _source: (references another query) · → loads to output_
 
-| # | Step name | Function |
-|---|-----------|----------|
-| 1 | Source | — |
-| 2 | Grouped rows | `Table.Group` |
+| # | Step name | Function | Lint |
+|---|-----------|----------|------|
+| 1 | Source | — |  |
+| 2 | Grouped rows | `Table.Group` |  |
 
 ## 4. Output Tables
 

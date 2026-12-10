@@ -121,6 +121,73 @@ def parse_meta_pairs(expr):
             out.setdefault(k.strip(), v.strip())
     return out
 
+
+# ---------------------------------------------------------------------------
+# Lint: flag inefficient step patterns (text heuristics on step expressions)
+# ---------------------------------------------------------------------------
+_LINT_DOC = {
+    "PQ-O2N2": ("correlated per-row table scan — a row lambda scans or filters the whole "
+                "table for every row (O(rows^2)). Rewrite as one Table.Group pass, then join "
+                "the results back on the key."),
+    "PQ-N1": ("per-row call into another query/source from inside a row lambda — N+1 source "
+              "round-trips, one per row. Hoist the call out of the lambda, or load both sides "
+              "and merge."),
+    "PQ-RC": ("Table.RowCount(Table.SelectRows(...)) used as an existence test — use "
+              "Table.IsEmpty(...) so evaluation stops at the first match."),
+    "PQ-ROWPARSE": ("row-by-row parse/convert inside a row lambda — move to column-level "
+                    "Table.TransformColumns where possible."),
+}
+_ROW_PARSE_RX = re.compile(
+    r'\b(Date\.FromText|DateTime\.FromText|Date\.From|Number\.From|Json\.Document'
+    r'|Text\.Range|Text\.Middle)\s*\(')
+_LAMBDA_RX = re.compile(r'\(\s*([A-Za-z_]\w*)\s*(?:,[^()]*)?\)\s*=>')
+_TABLE_SCAN_RX = re.compile(r'\bTable\.(SelectRows|RowCount|Max|Min|Sort|Group|RemoveRows)\s*\(')
+
+
+def _call_region(expr, start):
+    """Text of the call expression starting at the '(' at expr[start], balanced."""
+    depth, i, n = 0, start, len(expr)
+    while i < n:
+        c = expr[i]
+        if c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+            if depth == 0:
+                return expr[start:i + 1]
+        elif c == '"':
+            i += 1
+            while i < n and expr[i] != '"':
+                if expr[i] == '\\':
+                    i += 1
+                i += 1
+        i += 1
+    return expr[start:]
+
+
+def lint_expression(expr, known_names):
+    """Return sorted lint codes flagged for one step expression."""
+    codes = set()
+    params = [m.group(1) for m in _LAMBDA_RX.finditer(expr)]
+    for m in _TABLE_SCAN_RX.finditer(expr):
+        region = _call_region(expr, m.end() - 1)
+        fname = m.group(1)
+        if fname in ("SelectRows", "RemoveRows", "Sort") and params:
+            if any(re.search(r'\b' + re.escape(p) + r'\s*\[', region) for p in params):
+                codes.add("PQ-O2N2")
+        if fname == "RowCount" and re.search(r'\bTable\.SelectRows\s*\(', region):
+            codes.add("PQ-RC")
+    for m in _LAMBDA_RX.finditer(expr):
+        body = expr[m.end():]
+        for name in known_names:
+            if name != m.group(1) and re.search(
+                    r'(?<![\w."])' + re.escape(name) + r'\s*[([]', body):
+                codes.add("PQ-N1")
+                break
+        if _ROW_PARSE_RX.search(body):
+            codes.add("PQ-ROWPARSE")
+    return sorted(codes)
+
 # ---------------------------------------------------------------------------
 # Query model
 # ---------------------------------------------------------------------------
@@ -309,7 +376,8 @@ def build_report(path):
     steps_report = OrderedDict()
     for qname, q in queries.items():
         steps_report[qname] = {
-            "steps": [{"name": s[0], "fn": first_function(s[1])} for s in q.steps],
+            "steps": [{"name": s[0], "fn": first_function(s[1]),
+                       "flags": lint_expression(s[1], set(queries))} for s in q.steps],
             "load_enabled": qmeta.get(qname, {}).get("loadEnabled"),
             "source": query_sources.get(qname),
         }
@@ -353,7 +421,14 @@ def build_report(path):
             exts = set()
         out_lineage[oname] = {"leaves": leaves, "exts": sorted(exts)}
 
+    lint = {}
+    for info in steps_report.values():
+        for s in info["steps"]:
+            for c in s["flags"]:
+                lint[c] = lint.get(c, 0) + 1
+
     return {
+        "lint": dict(sorted(lint.items())),
         "file": path,
         "name": name,
         "description": d.get("description", ""),
@@ -382,6 +457,10 @@ def render_markdown(r):
         L.append(f"- **Modified:** {r['modified']}")
     L.append(f"- **Shared queries:** {r['query_count']}")
     L.append(f"- **Parameters:** {len(r['params'])}")
+    if r["lint"]:
+        L.append("- **Lint:** " + ", ".join(f"`{c}` ×{n}" for c, n in r["lint"].items()))
+    else:
+        L.append("- **Lint:** clean — no inefficient step patterns flagged")
     if r["upstream"]:
         L.append("- **Consumes upstream dataflows** (PowerPlatformDataflows connection)")
     L.append("")
@@ -428,6 +507,11 @@ def render_markdown(r):
     # steps
     L.append("## 3. Transformation Steps (per query)")
     L.append("")
+    if r["lint"]:
+        L.append("> Lint flags (text heuristics on step expressions — review as hints, not gospel):")
+        for c in sorted(r["lint"]):
+            L.append(f"> - `{c}` — {_LINT_DOC[c]}")
+        L.append("")
     for qname, info in r["steps_report"].items():
         src = info["source"]
         if src:
@@ -444,11 +528,12 @@ def render_markdown(r):
             L.append("_no steps found_")
             L.append("")
             continue
-        L.append("| # | Step name | Function |")
-        L.append("|---|-----------|----------|")
+        L.append("| # | Step name | Function | Lint |")
+        L.append("|---|-----------|----------|------|")
         for i, s in enumerate(info["steps"], 1):
             fn = f"`{s['fn']}`" if s["fn"] else "—"
-            L.append(f"| {i} | {s['name']} | {fn} |")
+            fl = " ".join(f"`{c}`" for c in s["flags"]) if s["flags"] else ""
+            L.append(f"| {i} | {s['name']} | {fn} | {fl} |")
         L.append("")
 
     # outputs
@@ -510,6 +595,8 @@ def render_markdown(r):
 def render_summary(r):
     lines = [f"== {r['name']} ({r['file']}) =="]
     lines.append(f"  sources {len(r['sources'])} · params {len(r['params'])} · queries {r['query_count']} · outputs {len(r['outputs'])}")
+    if r["lint"]:
+        lines.append("  LINT  " + " · ".join(f"{c} ×{n}" for c, n in r["lint"].items()))
     for p in r["params"]:
         lines.append(f"    PAR  {p['name']} ({p['type']}, required={p['required']})  used by: {', '.join(p['used_by']) or '—'}")
     for key, s in r["sources"].items():

@@ -16,3 +16,15 @@ dataflows) and produces a per-dataflow Markdown document covering:
 5. **Lineage** — each output table traced back to its ultimate source(s)
 
 > The three documents in `out/` are curated for publication: source file paths and SharePoint URLs are redacted in those files only. `pqdoc.py` itself is generic — it emits exactly what each export contains, with no redaction of its own.
+
+## Lint flags
+
+`pqdoc.py` heuristically flags inefficient step patterns and marks them in the generated
+markdown (a `Lint` column per step, a legend under section 3, and a summary line on stdout):
+
+- `PQ-O2N2` — correlated per-row table scan: a row lambda scans/filters the whole table per row (O(rows²)). Fix: one `Table.Group` pass, join back.
+- `PQ-N1` — per-row call into another query/source from inside a row lambda: N+1 source round-trips. Fix: hoist out of the lambda, or load both sides and merge.
+- `PQ-RC` — `Table.RowCount(Table.SelectRows(...))` as an existence test. Fix: `Table.IsEmpty(...)`.
+- `PQ-ROWPARSE` — row-by-row parse/convert inside a row lambda. Fix: column-level `Table.TransformColumns`.
+
+Flags are text heuristics on step expressions — review them as hints, not gospel.
