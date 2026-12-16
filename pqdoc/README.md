@@ -17,6 +17,52 @@ dataflows) and produces a per-dataflow Markdown document covering:
 
 > The three documents in `out/` are curated for publication: source file paths and SharePoint URLs are redacted in those files only. `pqdoc.py` itself is generic — it emits exactly what each export contains, with no redaction of its own.
 
+## Usage
+
+```
+python3 pqdoc.py [-o OUTDIR] [--redact] file.json [more.json ...]
+```
+
+Each input produces one `<dataflow-name>.pqdoc.md`, named after the dataflow
+inside the export. The script does not glob — let the shell expand wildcards.
+Missing or unparseable inputs are reported on stderr (`!! missing:` /
+`!! failed:`) and the rest of the run continues.
+
+### Single export
+
+```bash
+python3 pqdoc.py "parkrun_Participation - 2026.json"
+```
+
+Without `-o`, output lands next to the first input file.
+
+### Multiple exports in one run
+
+```bash
+python3 pqdoc.py "flow one.json" "flow two.json" "flow three.json"
+# or let the shell expand a glob:
+python3 pqdoc.py exports/*.json
+```
+
+### Output folder
+
+`-o` / `--outdir` sends every generated document to one directory (created if
+it doesn't exist):
+
+```bash
+python3 pqdoc.py exports/*.json -o docs/
+```
+
+### Redacted or not
+
+Default output is raw — exactly what the export contains. Add `--redact` when
+the documents will be shared and may carry client ids, secrets or tokens (see
+*Redacting exports* below):
+
+```bash
+python3 pqdoc.py "parkrun_Participation - 2026.json" --redact -o docs/
+```
+
 ## Lint flags
 
 `pqdoc.py` heuristically flags inefficient step patterns and marks them in the generated
