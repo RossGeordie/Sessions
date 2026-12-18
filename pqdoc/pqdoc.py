@@ -263,7 +263,7 @@ def parse_document(doc):
     #   shared #"Name" = let ...          (quoted/escaped name)
     #   shared #"Name" = (x as t) => let ...   (parameterised function)
     headers = list(re.finditer(
-        r'(?m)^\s*shared\s+(#?"([^"\n]+)"|([A-Za-z_][\w]*))\s*=\s*(?:\([^)]*\)\s*=>\s*)?let\b',
+        r'(?m)^\s*shared\s+(#?"([^"\n]+)"|([A-Za-z_][\w]*))\s*=',
         doc))
     for i, h in enumerate(headers):
         name = (h.group(2) or h.group(3)).strip()
@@ -297,6 +297,16 @@ def parse_document(doc):
                 if "IsParameterQuery" in _se:
                     q.param_meta = parse_meta_pairs(_se)
                     q.param_value = re.split(r'\s*meta\s*\[', _se, maxsplit=1)[0].strip()
+                    break
+            if not q.param_meta:
+                # Literal-value parameter declaration: `shared p = <value> meta [...];`
+                # has no steps — take meta/value from the first declaration line.
+                for line in body.splitlines():
+                    s = line.strip()
+                    if not s or s.startswith("//"):
+                        continue
+                    q.param_meta = parse_meta_pairs(s)
+                    q.param_value = re.split(r'\s*meta\s*\[', s, maxsplit=1)[0].strip()
                     break
         queries[name] = q
     return queries

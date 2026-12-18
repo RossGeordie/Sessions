@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     pqdoc — Power BI dataflow export JSON / pasted Power Query M text -> Markdown
     documentation tool. Faithful PowerShell port of pqdoc.py (same algorithms, same
@@ -129,7 +129,7 @@ $script:RedactLongRx = '(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}'
 # Misc patterns (exact copies of the Python regexes)
 # ---------------------------------------------------------------------------
 $script:StepNameRx   = '^\s*(?:#"([^"]+)"|#?([A-Za-z_][\w ]*))\s*=\s*(.*)$'
-$script:SharedHdrRx  = '(?m)^\s*shared\s+(#?"([^"\n]+)"|([A-Za-z_][\w]*))\s*=\s*(?:\([^)]*\)\s*=>\s*)?let\b'
+$script:SharedHdrRx  = '(?m)^\s*shared\s+(#?"([^"\n]+)"|([A-Za-z_][\w]*))\s*='
 $script:InRx          = '\r?\n[ \t]*\bin\b(?![\w])'
 $script:MetaRx        = 'meta\s*\[(.*?)\]'
 $script:MetaPairRx    = '([A-Za-z_]\w*)\s*=\s*([^,\[\]]+)'
@@ -204,10 +204,11 @@ function Py-CEq([string]$a, [string]$b) {
     return [string]::Equals([string]$a, [string]$b, [System.StringComparison]::Ordinal)
 }
 
-# Python's sorted() on strings = codepoint order. List[string].Sort() uses
-# Comparer<string>.Default which is ordinal — same ordering as Python.
+# Python's sorted() on strings = codepoint order. List[string].Sort() with NO
+# comparer uses Comparer<string>.Default (culture-sensitive) — must pass
+# StringComparer.Ordinal explicitly (Ross fix, 2026-12-18).
 function Sort-Ordinal([System.Collections.Generic.List[string]]$list) {
-    $list.Sort()
+    $list.Sort([System.StringComparer]::Ordinal)
     return ,$list
 }
 
@@ -300,7 +301,8 @@ function Py-Float-Repr([double]$v) {
         # fixed notation, at least one fractional digit
         if ($E -ge 0) {
             if ($sig.Length -le ($E + 1)) {
-                [void]$out.Append($sig.PadLeft($E + 1, '0'))
+                # FIX (Ross 2026-12-18): zeros belong AFTER significant digits
+                [void]$out.Append($sig.PadRight($E + 1, '0'))
                 [void]$out.Append('.0')
             } else {
                 [void]$out.Append($sig.Substring(0, $E + 1))
@@ -573,6 +575,22 @@ function Parse-Document([string]$doc) {
                         $q.ParamValue = $s.Expr.Substring(0, $mm.Index).Trim()
                     } else {
                         $q.ParamValue = $s.Expr.Trim()
+                    }
+                    break
+                }
+            }
+            if (-not $q.ParamMeta -or $q.ParamMeta.Count -eq 0) {
+                # Literal-value parameter declaration: `shared p = <value> meta [...];`
+                # has no steps — take meta/value from the first declaration line.
+                foreach ($line in (Py-SplitLines $body)) {
+                    $stripped = $line.Trim()
+                    if ($stripped.Length -eq 0 -or $stripped.StartsWith('//', [System.StringComparison]::Ordinal)) { continue }
+                    $q.ParamMeta = Parse-MetaPairs $stripped
+                    $mm = [regex]::Match($stripped, $script:MetaSplitRx)
+                    if ($mm.Success) {
+                        $q.ParamValue = $stripped.Substring(0, $mm.Index).Trim()
+                    } else {
+                        $q.ParamValue = $stripped.Trim()
                     }
                     break
                 }

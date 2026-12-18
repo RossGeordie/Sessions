@@ -27,6 +27,7 @@ F=tests/fixtures
 run_pair "m-paste advanced_editor_full"        $F/advanced_editor_full.m
 run_pair "m-paste pasted_single_query"         $F/pasted_single_query.m
 run_pair "json export_sample"                   $F/export_sample.json
+run_pair "json promonitor3 literal params"       $F/promonitor3_sanitised.json
 run_pair "multi-file mixed"                     $F/advanced_editor_full.m $F/pasted_single_query.m $F/export_sample.json
 run_pair "redact json"                           $F/export_sample.json --redact
 run_pair "redact m-paste"                        $F/advanced_editor_full.m --redact
