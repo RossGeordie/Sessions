@@ -2,6 +2,12 @@
 
 Power BI Dataflow (Gen1 / Power Query) export JSON → Markdown documentation tool.
 
+Two interchangeable implementations live here: **`pqdoc.py`** (Python 3) and
+**`pqdoc.ps1`** (PowerShell 7+, verified on 7.7; written without PS7-only
+syntax so Windows PowerShell 5.1 should also work — untested). They are
+kept output-identical — same markdown bytes, same stdout summary, same serve
+payloads — verified by the parity harness in `tests/parity/`.
+
 Reads one or more dataflow export JSON files (exported from Power BI / Fabric
 dataflows) and produces a per-dataflow Markdown document covering:
 
@@ -20,7 +26,15 @@ dataflows) and produces a per-dataflow Markdown document covering:
 ## Usage
 
 ```
-python3 pqdoc.py [-o OUTDIR] [--redact] file.json [more.json ...]
+python3 pqdoc.py [-o OUTDIR] [--redact] [--name NAME] file.json [more.json ...]
+python3 pqdoc.py serve [--host HOST] [--port PORT]
+```
+
+PowerShell — identical flags, identical behaviour:
+
+```
+pwsh -NoProfile -File pqdoc.ps1 [-o OUTDIR] [--redact] [--name NAME] file.json [more.json ...]
+pwsh -NoProfile -File pqdoc.ps1 serve [--host HOST] [--port PORT]
 ```
 
 Each input produces one `<dataflow-name>.pqdoc.md`, named after the dataflow
@@ -62,6 +76,70 @@ the documents will be shared and may carry client ids, secrets or tokens (see
 ```bash
 python3 pqdoc.py "parkrun_Participation - 2026.json" --redact -o docs/
 ```
+
+### Pasted M text (paste mode)
+
+The file list accepts `.json` as well as `.m` / `.txt` / `.pq` files. Detection
+is by content, not extension: each file is tried as JSON first, and anything
+that does not parse as a dataflow export (no `pbi:mashup` key) is treated as
+raw Power Query M text. This covers pasting straight out of Power BI Desktop's
+Advanced Editor into a scratch file:
+
+```bash
+# a full Advanced-Editor document (shared declarations) — CRLF is fine
+python3 pqdoc.py pasted.m
+
+# a bare single query (let ... in ..., no shared header) — name it yourself
+python3 pqdoc.py pasted.m --name MyQuery
+```
+
+A bare single query is synthesised into one query: `--name` names it when
+given, otherwise the input file's stem is used (Power BI Desktop's Advanced
+Editor shows a single query without its name, so this is the common case).
+Export-metadata sections — output entities, load flags, connection overrides —
+render their usual empty-state messages for pasted input, and the section 5
+lineage stays empty; nothing is invented. Sources, steps and parameters within
+the pasted queries are documented as usual.
+
+## Web app mode (`serve`)
+
+```bash
+python3 pqdoc.py serve [--host HOST] [--port PORT]
+```
+
+Defaults to `0.0.0.0:8000`; the flags override. Opening the page gives you a
+textarea for pasting M, an optional query-name field (names a bare pasted
+query), a redact checkbox, a file picker accepting `.json` / `.m` / `.txt` /
+`.pq` (read client-side, no upload), and a Render button. The results area
+shows the rendered markdown, the stdout-style summary, and a Download .md
+button. The server does the same per-file detection as the CLI — paste an
+export JSON or M text, it routes accordingly. `POST /render` takes
+`{text, name, redact}` and returns `{markdown, summary}`; anything other than
+`GET /` and `POST /render` is a 404. A bind failure (port in use) prints a
+clear message and exits 1.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s /home/oc/scripts/pqdoc/tests -v
+```
+
+The suite covers the JSON export path, pasted full documents (CRLF included),
+bare single queries named via `--name` or file stem, redaction of credential
+assignments, lint flags firing on a deliberately inefficient fixture query, and
+a live-server `POST /render` round-trip on an ephemeral port. Fixtures live in
+`tests/fixtures/`.
+
+### Cross-language parity
+
+```bash
+tests/parity/verify_cli.sh    # CLI: every fixture × {plain, --redact, --name, multi-file}
+python3 tests/parity/verify_serve.py   # serve: GET / + POST /render payloads
+```
+
+Both harnesses diff `pqdoc.py` against `pqdoc.ps1` and must be clean before
+committing. **Maintenance rule: a logic change in one implementation is not
+done until the other mirrors it and both harnesses pass.**
 
 ## Lint flags
 

@@ -17,7 +17,11 @@ Fabric dataflows) and produces a per-dataflow Markdown document covering:
                                ultimate source(s)
 
 Usage:
-  python3 pqdoc.py file1.json [file2.json ...] [-o outdir]
+  python3 pqdoc.py file1.json [file2.json ...] [-o outdir] [--redact] [--name NAME]
+  python3 pqdoc.py serve [--host HOST] [--port PORT]
+
+Inputs may be dataflow export JSON or raw Power Query M text (paste mode):
+JSON is detected per file by content, not extension.
 """
 
 import argparse
@@ -26,6 +30,7 @@ import os
 import re
 import sys
 from collections import OrderedDict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # ---------------------------------------------------------------------------
 # Connector / source detection
@@ -386,16 +391,82 @@ def slugify(name):
     return re.sub(r'[^A-Za-z0-9]+', '-', name).strip('-').lower()
 
 
-def build_report(path):
-    with open(path) as f:
-        d = json.load(f)
-    mashup = d.get("pbi:mashup", {})
-    doc = mashup.get("document", "")
-    qmeta = mashup.get("queriesMetadata", {})
-    conn_overrides = mashup.get("connectionOverrides", [])
-    entities = d.get("entities", [])
+def _query_name_token(name):
+    """A pasted query name in the form it must take inside a shared
+    declaration: bare when it is a plain identifier, else #"quoted"."""
+    name = (name or "").strip()
+    if not name:
+        return "PastedQuery"
+    if re.fullmatch(r"[A-Za-z_][\w]*", name):
+        return name
+    return '#"' + name.replace('"', "") + '"'
 
-    name = d.get("name", os.path.basename(path))
+
+def _split_input(text):
+    """Per-file detection: a parsed object carrying 'pbi:mashup' is a dataflow
+    export; anything else is raw M text."""
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) and "pbi:mashup" in d else None
+
+
+def _report_from_export(d, file_label):
+    mashup = d.get("pbi:mashup", {})
+    return _assemble(
+        name=d.get("name", os.path.basename(file_label)),
+        description=d.get("description", ""),
+        modified=d.get("modifiedTime", ""),
+        outfmt=d.get("ppdf:outputFileFormat", "n/a"),
+        file_label=file_label,
+        doc=mashup.get("document", ""),
+        qmeta=mashup.get("queriesMetadata", {}),
+        conn_overrides=mashup.get("connectionOverrides", []),
+        entities=d.get("entities", []))
+
+
+def _report_from_m_text(text, name=None, file_label="(pasted)"):
+    """Raw M text (paste mode): shared declarations parse directly; a bare
+    single query (let ... in ..., no shared headers) is wrapped into one
+    synthesised shared query. CRLF-safe for Windows pastes."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    stem = os.path.splitext(os.path.basename(file_label))[0]
+    if not re.fullmatch(r"[A-Za-z_][\w]*", stem or ""):
+        stem = ""  # label like "(pasted)" is not a usable query name
+    if text.strip() and not parse_document(text):
+        text = "shared {} = {}".format(
+            _query_name_token((name or "").strip() or stem), text.strip())
+    title = (name or "").strip() or stem or "Pasted document"
+    return _assemble(
+        name=title or file_label, description="", modified="", outfmt="n/a",
+        file_label=file_label, doc=text, qmeta={},
+        conn_overrides=[], entities=[])
+
+
+def build_report(path, name=None):
+    """Document one input file — dataflow export JSON or pasted M text.
+    `name` hints the title for M-text input; ignored for JSON exports."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    d = _split_input(text)
+    if d is not None:
+        return _report_from_export(d, path)
+    return _report_from_m_text(text, name=name, file_label=path)
+
+
+def build_report_from_text(text, name=None, file_label="(pasted)"):
+    """Same pipeline as build_report(), fed text instead of a path."""
+    d = _split_input(text)
+    if d is not None:
+        return _report_from_export(d, file_label)
+    return _report_from_m_text(text, name=name, file_label=file_label)
+
+
+def _assemble(name, description, modified, outfmt, file_label, doc,
+              qmeta, conn_overrides, entities):
+    """Shared report pipeline — both input paths end up here, so export JSON
+    and pasted M text produce one report shape."""
     queries = parse_document(doc)
     g = dep_graph(queries)
     upstream = any("PowerPlatformDataflows" in json.dumps(c) for c in conn_overrides)
@@ -469,11 +540,11 @@ def build_report(path):
 
     return {
         "lint": dict(sorted(lint.items())),
-        "file": path,
+        "file": file_label,
         "name": name,
-        "description": d.get("description", ""),
-        "modified": d.get("modifiedTime", ""),
-        "outfmt": d.get("ppdf:outputFileFormat", "n/a"),
+        "description": description,
+        "modified": modified,
+        "outfmt": outfmt,
         "sources": sources,
         "steps_report": steps_report,
         "outputs": outputs,
@@ -652,14 +723,230 @@ def render_summary(r):
     return "\n".join(lines)
 
 
-def main():
+# ---------------------------------------------------------------------------
+# Web app mode (serve): paste page + JSON render endpoint
+# ---------------------------------------------------------------------------
+_PAGE = r"""<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pqdoc — Power Query M documentation</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:1.5rem;max-width:60rem;margin-inline:auto}
+h1{font-size:1.3rem;margin:0 0 1rem}
+textarea{width:100%;min-height:14rem;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;box-sizing:border-box}
+.row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin:.75rem 0}
+.row label{display:flex;gap:.35rem;align-items:center}
+input[type=text]{padding:.35rem .5rem;min-width:12rem}
+button{padding:.45rem 1rem;cursor:pointer}
+pre#summary{background:rgba(127,127,127,.12);padding:.75rem;overflow-x:auto;font-size:.8rem}
+#out{border:1px solid rgba(127,127,127,.35);border-radius:.4rem;padding:1rem;margin-top:.75rem;overflow-x:auto}
+#out table{border-collapse:collapse;margin:.5rem 0}
+#out th,#out td{border:1px solid rgba(127,127,127,.4);padding:.2rem .5rem;font-size:.85rem}
+#out code{font-size:.85em}
+#out blockquote{border-left:3px solid rgba(127,127,127,.5);margin:.5rem 0;padding:.1rem .75rem;color:inherit;opacity:.85}
+.err{color:#c0392b;font-weight:600}
+</style>
+</head>
+<body>
+<h1>pqdoc — document Power Query M</h1>
+<div class="row">
+  <label>Query name <input type="text" id="qname" placeholder="(optional — names a bare pasted query)"></label>
+  <label><input type="checkbox" id="redact"> Redact secrets</label>
+  <label>File <input type="file" id="file" accept=".json,.m,.txt,.pq"></label>
+  <button id="go">Render</button>
+  <button id="dl" disabled>Download .md</button>
+</div>
+<textarea id="mtext" placeholder="Paste M here — a whole Advanced Editor document, or a bare let ... in query. Or pick a .json / .m / .txt / .pq file."></textarea>
+<pre id="summary" hidden></pre>
+<div id="out" hidden></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const inline = s => esc(s)
+  .replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+  .replace(/`([^`]+)`/g,"<code>$1</code>");
+// Minimal markdown renderer: headings, pipe tables, bold, inline code,
+// blockquotes, bullet lists, hr. No libraries.
+function mdToHtml(md){
+  const lines = md.split("\n");
+  const out = [];
+  let i = 0;
+  while (i < lines.length){
+    const line = lines[i];
+    let m;
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))){
+      out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)){ out.push("<hr>"); i++; continue; }
+    if (/^\s*>/.test(line)){
+      const buf = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])){
+        buf.push(lines[i].replace(/^\s*>\s?/,"")); i++;
+      }
+      out.push("<blockquote>" + inline(buf.join(" ")) + "</blockquote>"); continue;
+    }
+    if (/^\s*[-*]\s+/.test(line)){
+      const buf = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])){
+        buf.push("<li>" + inline(lines[i].replace(/^\s*[-*]\s+/,"")) + "</li>"); i++;
+      }
+      out.push("<ul>" + buf.join("") + "</ul>"); continue;
+    }
+    if (/^\s*\|/.test(line)){
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])){ rows.push(lines[i].trim()); i++; }
+      let t = "<table>";
+      rows.forEach((r, idx) => {
+        const cells = r.replace(/^\||\|$/g,"").split("|").map(c => inline(c.trim()));
+        if (cells.every(c => /^:?-{2,}:?$/.test(c))) return;  // separator row
+        const tag = idx === 0 ? "th" : "td";
+        t += "<tr>" + cells.map(c => `<${tag}>${c}</${tag}>`).join("") + "</tr>";
+      });
+      out.push(t + "</table>"); continue;
+    }
+    if (line.trim() === ""){ i++; continue; }
+    out.push("<p>" + inline(line) + "</p>"); i++;
+  }
+  return out.join("\n");
+}
+let lastMarkdown = "";
+async function render(){
+  const body = {text: $("mtext").value, name: $("qname").value.trim(), redact: $("redact").checked};
+  const out = $("out"), sum = $("summary"), dl = $("dl");
+  out.hidden = sum.hidden = true; dl.disabled = true;
+  try{
+    const res = await fetch("/render", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    const data = await res.json();
+    if (data.error){ out.innerHTML = `<p class="err">${esc(data.error)}</p>`; out.hidden = false; return; }
+    lastMarkdown = data.markdown;
+    out.innerHTML = mdToHtml(data.markdown);
+    sum.textContent = data.summary;
+    out.hidden = sum.hidden = false;
+    dl.disabled = false;
+  }catch(e){
+    out.innerHTML = `<p class="err">${esc(String(e))}</p>`; out.hidden = false;
+  }
+}
+$("go").addEventListener("click", render);
+$("mtext").addEventListener("keydown", e => { if ((e.ctrlKey||e.metaKey) && e.key === "Enter") render(); });
+$("file").addEventListener("change", function(){
+  const f = this.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { $("mtext").value = rd.result; };
+  rd.readAsText(f);
+});
+$("dl").addEventListener("click", () => {
+  const blob = new Blob([lastMarkdown], {type:"text/markdown"});
+  const a = document.createElement("a");
+  const m = lastMarkdown.match(/^#\s+(.+)$/m);
+  a.download = ((m ? m[1] : "pqdoc").replace(/[^\w -]+/g,"").trim().replace(/\s+/g,"-").toLowerCase()) + ".pqdoc.md";
+  a.href = URL.createObjectURL(blob);
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+</script>
+</body>
+</html>
+"""
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "pqdoc"
+
+    def log_message(self, fmt, *args):
+        pass  # keep the terminal quiet; errors still surface via the page
+
+    def _json(self, code, obj):
+        body = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.split("?")[0] in ("/", ""):
+            body = _PAGE.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path.split("?")[0] != "/render":
+            self._json(404, {"error": "not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("expected a JSON object")
+        except Exception as e:
+            self._json(400, {"error": f"bad request: {e}"})
+            return
+        try:
+            r = build_report_from_text(payload.get("text") or "",
+                                        name=payload.get("name") or None)
+            if payload.get("redact"):
+                apply_redaction(r)
+            self._json(200, {"markdown": render_markdown(r),
+                             "summary": render_summary(r)})
+        except Exception as e:
+            self._json(400, {"error": f"{e!r}"})
+
+
+def make_server(host="0.0.0.0", port=8000):
+    """Bind the serve-mode HTTP server. Port 0 picks an ephemeral port —
+    callers discover it via server.server_address[1]."""
+    return ThreadingHTTPServer((host, port), _Handler)
+
+
+def serve_main(argv):
+    ap = argparse.ArgumentParser(
+        prog="pqdoc.py serve",
+        description="Serve the pqdoc paste page (HTTP)")
+    ap.add_argument("--host", default="0.0.0.0", help="bind address (default 0.0.0.0)")
+    ap.add_argument("--port", type=int, default=8000, help="bind port (default 8000)")
+    args = ap.parse_args(argv)
+    try:
+        httpd = make_server(args.host, args.port)
+    except OSError as e:
+        print(f"!! cannot bind {args.host}:{args.port}: {e}", file=sys.stderr)
+        sys.exit(1)
+    host, port = httpd.server_address[0], httpd.server_address[1]
+    print(f"pqdoc serve — http://{host}:{port}/ — Ctrl-C to stop")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["serve"]:
+        serve_main(argv[1:])
+        return
     ap = argparse.ArgumentParser(description="Document Power BI dataflow export JSON files")
     ap.add_argument("files", nargs="+")
     ap.add_argument("-o", "--outdir", default=None)
     ap.add_argument("--redact", action="store_true",
                     help="mask secret-like values (client ids/secrets/tokens, connection-string "
                          "credentials) in the generated markdown")
-    args = ap.parse_args()
+    ap.add_argument("--name", default=None,
+                    help="name for a pasted single-query M file (a bare let ... in with no "
+                         "shared headers); defaults to the input file's stem")
+    args = ap.parse_args(argv)
 
     ok, reports = [], []
     for f in args.files:
@@ -667,7 +954,7 @@ def main():
             print(f"!! missing: {f}", file=sys.stderr)
             continue
         try:
-            reports.append(build_report(f))
+            reports.append(build_report(f, name=args.name))
             ok.append(f)
         except Exception as e:
             print(f"!! failed: {f}: {e!r}", file=sys.stderr)

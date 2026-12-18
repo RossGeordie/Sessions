@@ -1,0 +1,48 @@
+{
+  "name": "TestFlow",
+  "description": "A test dataflow for pqdoc fixtures.",
+  "modifiedTime": "2026-01-01T00:00:00Z",
+  "ppdf:outputFileFormat": "Csv",
+  "pbi:mashup": {
+    "document": "// pqdoc fixture \u2014 three shared queries: Server (connector), FilePath (PQ\n// parameter), Cleaned (deliberately lint-flaggable O(rows^2) pattern)\nshared Server = let\n    Source = Web.Contents(\"https://example.com/api/data\"),\n    Parsed = Json.Document(Source)\nin\n    Parsed\n\nshared FilePath = let\n    FilePath = \"C:\\data\\sample.xlsx\",\n    meta [IsParameterQuery = true, Type = type text, IsParameterQueryRequired = true]\nin\n    FilePath\n\nshared Cleaned = let\n    Source = Server,\n    Filtered = Table.SelectRows(Source, (_row) => _row[Value] > 0),\n    Counted = Table.RowCount(Table.SelectRows(Source, (_r) => _r[Key] = \"x\")),\n    Typed = Table.TransformRows(Source, (_r) => Date.FromText(Text.From(_r[Date])))\nin\n    Typed\n",
+    "queriesMetadata": {
+      "Server": {
+        "loadEnabled": true
+      },
+      "FilePath": {
+        "loadEnabled": false
+      },
+      "Cleaned": {
+        "loadEnabled": true
+      }
+    },
+    "connectionOverrides": [
+      {
+        "connectionString": "Provider=SQLNCLI11;Data Source=sql01;Password=***;Integrated Security=SSPI"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "name": "Cleaned",
+      "description": "Rows cleaned by the Cleaned query",
+      "attributes": [
+        {
+          "name": "Key",
+          "dataType": "Int64"
+        },
+        {
+          "name": "Value",
+          "dataType": "Double"
+        },
+        {
+          "name": "Date",
+          "dataType": "DateTime"
+        }
+      ],
+      "pbi:refreshPolicy": {
+        "location": "Cloud"
+      }
+    }
+  ]
+}
