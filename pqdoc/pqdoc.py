@@ -159,6 +159,9 @@ _REDACT_CRED_RX = re.compile(
     r'(?i)\b(client[_\s-]?id|client[_\s-]?secret|secret|password|pwd|token'
     r'|api[_\s-]?key|accountkey|sharedaccesssignature|sig)(\s*=\s*)[^;"\',\s)]+')
 _REDACT_LONG_RX = re.compile(r'(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}')
+# Bare GUID-shaped parameter values (tenant/client GUIDs) are sensitive identifiers
+_GUID_VALUE_RX = re.compile(
+    r'^\s*"?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"?\s*$')
 
 
 def _scrub_secrets(text):
@@ -169,10 +172,10 @@ def _scrub_secrets(text):
 
 
 def apply_redaction(r):
-    """Mask secret-like values in-place: secret-named params wholesale, credential
-    assignments and long opaque tokens everywhere else."""
+    """Mask secret-like values in-place: secret-named params wholesale, GUID-shaped
+    param values wholesale, credential assignments and long opaque tokens elsewhere."""
     for p in r["params"]:
-        if _REDACT_KW_RX.search(p.get("name") or ""):
+        if _REDACT_KW_RX.search(p.get("name") or "") or _GUID_VALUE_RX.match(str(p.get("value") or "")):
             p["value"] = "«redacted»"
         else:
             p["value"] = _scrub_secrets(p["value"])

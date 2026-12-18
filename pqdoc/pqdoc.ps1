@@ -124,6 +124,8 @@ foreach ($n in @("SelectRows", "RemoveRows", "Sort")) { [void]$script:ScanFnName
 $script:RedactKwRx   = '(?i)(client[_\s-]?id|client[_\s-]?secret|secret|token|password|pwd|credential|accountkey|sharedaccesssignature|api[_\s-]?key)'
 $script:RedactCredRx = '(?i)\b(client[_\s-]?id|client[_\s-]?secret|secret|password|pwd|token|api[_\s-]?key|accountkey|sharedaccesssignature|sig)(\s*=\s*)[^;''",\s)]+'
 $script:RedactLongRx = '(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}'
+# Bare GUID-shaped parameter values (tenant/client GUIDs) are sensitive identifiers
+$script:GuidValueRx  = '^\s*"?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"?\s*$'
 
 # ---------------------------------------------------------------------------
 # Misc patterns (exact copies of the Python regexes)
@@ -853,13 +855,14 @@ function Scrub-Object($o) {
 }
 
 function Apply-Redaction($r) {
-    # Mask secret-like values: secret-named params wholesale, credential
-    # assignments and long opaque tokens everywhere else.
+    # Mask secret-like values: secret-named params wholesale, GUID-shaped param
+    # values wholesale, credential assignments and long opaque tokens elsewhere.
     foreach ($p in $r.Params) {
         $nm = [string]$p.Name
         if (-not $nm) { $nm = '' }
         $rx = Get-CachedRegex($script:RedactKwRx)
-        if ($rx.IsMatch($nm)) {
+        $grx = Get-CachedRegex($script:GuidValueRx)
+        if ($rx.IsMatch($nm) -or $grx.IsMatch([string]$p.Value)) {
             $p.Value = '«redacted»'
         } else {
             $p.Value = (Scrub-Secrets $p.Value)
