@@ -154,7 +154,7 @@ _TABLE_SCAN_RX = re.compile(r'\bTable\.(SelectRows|RowCount|Max|Min|Sort|Group|R
 # ---------------------------------------------------------------------------
 _REDACT_KW_RX = re.compile(
     r'(?i)(client[_\s-]?id|client[_\s-]?secret|secret|token|password|pwd|credential'
-    r'|accountkey|sharedaccesssignature|api[_\s-]?key)')
+    r'|accountkey|sharedaccesssignature|api[_\s-]?key|tenant)')
 _REDACT_CRED_RX = re.compile(
     r'(?i)\b(client[_\s-]?id|client[_\s-]?secret|secret|password|pwd|token'
     r'|api[_\s-]?key|accountkey|sharedaccesssignature|sig)(\s*=\s*)[^;"\',\s)]+')

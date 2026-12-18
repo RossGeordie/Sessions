@@ -121,7 +121,7 @@ foreach ($n in @("SelectRows", "RemoveRows", "Sort")) { [void]$script:ScanFnName
 # Opt-in redaction (--redact)
 # ---------------------------------------------------------------------------
 # (the credential class below contains a single quote; '' escapes it)
-$script:RedactKwRx   = '(?i)(client[_\s-]?id|client[_\s-]?secret|secret|token|password|pwd|credential|accountkey|sharedaccesssignature|api[_\s-]?key)'
+$script:RedactKwRx   = '(?i)(client[_\s-]?id|client[_\s-]?secret|secret|token|password|pwd|credential|accountkey|sharedaccesssignature|api[_\s-]?key|tenant)'
 $script:RedactCredRx = '(?i)\b(client[_\s-]?id|client[_\s-]?secret|secret|password|pwd|token|api[_\s-]?key|accountkey|sharedaccesssignature|sig)(\s*=\s*)[^;''",\s)]+'
 $script:RedactLongRx = '(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}'
 # Bare GUID-shaped parameter values (tenant/client GUIDs) are sensitive identifiers
